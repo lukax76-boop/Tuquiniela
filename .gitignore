@@ -1,0 +1,5 @@
+node_modules/
+.idea/
+.gradle/
+android/app/build/
+ios/App/App.xcworkspace/

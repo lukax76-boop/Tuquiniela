@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>TuQuiniela - Diagnóstico de Conexión API</title>
+  <style>
+    body { font-family: sans-serif; background: #121214; color: #fff; padding: 20px; }
+    pre { background: #202024; padding: 15px; border-radius: 8px; overflow-x: auto; font-size: 14px; }
+    .success { color: #00ff88; }
+    .error { color: #ff3838; }
+  </style>
+</head>
+<body>
+  <h1>TuQuiniela - Diagnóstico de API</h1>
+  <p>Probando conexión a <strong>The Odds API</strong> desde tu navegador...</p>
+  <div id="status">Iniciando...</div>
+  <pre id="output">Cargando...</pre>
+
+  <script>
+    const apiKey = "705890614f4a3736da994485202a0c2b";
+    const url = `https://api.the-odds-api.com/v4/sports/baseball_mlb/scores?apiKey=${apiKey}&daysFrom=3`;
+
+    document.getElementById("output").textContent = `Intentando realizar fetch a:\n${url}\n\n`;
+
+    fetch(url)
+      .then(async response => {
+        const text = await response.text();
+        document.getElementById("status").innerHTML = `<span class="success">CONEXIÓN EXITOSA (HTTP ${response.status})</span>`;
+        document.getElementById("output").textContent += `Response Body:\n${text}`;
+      })
+      .catch(err => {
+        document.getElementById("status").innerHTML = `<span class="error">CONEXIÓN FALLIDA</span>`;
+        document.getElementById("output").textContent += `Error detectado por el navegador:\n${err.stack || err}\n\n`;
+        document.getElementById("output").textContent += `Posibles causas:\n`;
+        document.getElementById("output").textContent += `1. Un bloqueador de publicidad (AdBlocker, Brave Shield) está bloqueando "the-odds-api.com" (muy común).\n`;
+        document.getElementById("output").textContent += `2. Problema de red local o DNS.\n`;
+        document.getElementById("output").textContent += `3. Restricciones CORS de tu navegador o red.`;
+      });
+  </script>
+</body>
+</html>

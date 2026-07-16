@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TuQuiniela - Administra y Juega Quinielas Deportivas</title>
+  <link rel="stylesheet" href="css/styles.css?v=23.2">
+  <script>
+    // Global Error Logger for client-side debugging
+    window.addEventListener("error", (e) => {
+      alert("ERROR DETECTADO:\n" + e.message + "\nEn: " + e.filename + ":" + e.lineno);
+    });
+    window.addEventListener("unhandledrejection", (e) => {
+      alert("PROMESA RECHAZADA:\n" + e.reason);
+    });
+
+    // Force clean old cache states on first load of version 23.0
+    if (localStorage.getItem("tuquiniela_force_reset_v23.0") !== "true") {
+      localStorage.clear();
+      localStorage.setItem("tuquiniela_force_reset_v23.0", "true");
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Header -->
+  <header>
+    <div class="nav-container">
+      <div class="logo-section" id="nav-logo">
+        <div class="logo-icon">TQ</div>
+        <div class="logo-text">TuQuiniela</div>
+      </div>
+      
+      <div class="nav-actions">
+        <!-- Tour Button -->
+        <button class="btn" id="btn-app-tour" style="background: rgba(255, 214, 0, 0.12); border: 1px solid var(--neon-yellow); color: var(--neon-yellow); font-size: 0.8rem; font-weight: 700; padding: 6px 12px; margin-right: 8px;">
+          ▶ Tour Demo
+        </button>
+        <!-- Language Selector -->
+        <div class="lang-toggle" id="lang-toggle-btn">
+          <span class="lang-option active" id="lang-es">ES</span>
+          <span class="lang-option" id="lang-en">EN</span>
+          <div class="lang-slider" id="lang-slider"></div>
+        </div>
+
+        <!-- User Authentication State UI -->
+        <div id="nav-auth-buttons">
+          <button class="btn btn-primary" id="btn-nav-login" data-i18n="login">Iniciar Sesión</button>
+        </div>
+
+        <div id="nav-user-profile" style="display: none; align-items: center;">
+          <div id="nav-role-links" style="display: flex; gap: 8px; margin-right: 12px; align-items: center;"></div>
+          <div class="user-badge">
+            <div class="user-avatar" id="nav-avatar">U</div>
+            <div class="user-info">
+              <span class="user-alias" id="nav-alias">Alias</span>
+              <span class="user-role" id="nav-role" data-i18n="player">Jugador</span>
+            </div>
+          </div>
+          <button class="btn btn-danger" id="btn-nav-logout" style="margin-left: 8px;" title="Cerrar Sesión">
+            ✕
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Wrapper -->
+  <main>
+    
+    <!-- LANDING VIEW (Fixtures Explorer) -->
+    <section id="view-landing" class="view-section active">
+      <div class="hero">
+        <h1 data-i18n="hero-title">El centro de tus quinielas deportivas</h1>
+        <p data-i18n="hero-subtitle">Organiza o participa en quinielas de fútbol, béisbol, básquetbol, americano y hockey. Consulta calendarios y resultados en tiempo real.</p>
+        <div class="hero-actions" id="landing-hero-actions">
+          <button class="btn btn-primary" id="btn-landing-join" data-i18n="get-started">Comenzar Ahora</button>
+        </div>
+      </div>
+
+      <!-- Membership Block warning for non-active users -->
+      <div class="lockout-banner" id="guest-lockout-banner">
+        <h3 data-i18n="lockout-title">Modo Visualización Activo</h3>
+        <p data-i18n="lockout-desc">Para unirte o crear quinielas, necesitas registrarte y activar una membresía. Actualmente solo puedes explorar los roles de partidos y resultados.</p>
+        <button class="btn btn-primary" style="margin: 0 auto;" id="btn-lockout-activate" data-i18n="activate-membership">Activar Membresía</button>
+      </div>
+
+      <!-- League & Matchday fixture selector -->
+      <div class="glass-card">
+        <div class="league-selector-wrap">
+          <div class="league-selector" id="league-selector">
+            <!-- Rendered dynamically from js/api.js -->
+          </div>
+        </div>
+
+        <div class="matchday-nav">
+          <button class="btn" id="btn-prev-matchday" style="padding: 6px 12px;">◀</button>
+          <span class="matchday-title" id="matchday-title" data-i18n="matchday-n" data-matchday="1">Jornada 1</span>
+          <button class="btn" id="btn-next-matchday" style="padding: 6px 12px;">▶</button>
+        </div>
+
+        <div class="matches-list" id="landing-matches-list">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- AUTH VIEW (Sign In / Sign Up / Password Recovery) -->
+    <section id="view-auth" class="view-section">
+      <div class="auth-wrapper glass-card">
+        <div class="auth-tabs" id="auth-tabs-row">
+          <div class="auth-tab active" id="tab-login" data-i18n="sign-in">Entrar</div>
+          <div class="auth-tab" id="tab-register" data-i18n="sign-up">Registrarse</div>
+        </div>
+
+        <!-- Login Form -->
+        <form id="form-login">
+          <div class="form-group">
+            <label for="login-email" data-i18n="email-address">Correo Electrónico</label>
+            <input type="email" id="login-email" class="form-input" required placeholder="correo@ejemplo.com">
+          </div>
+          <div class="form-group">
+            <label for="login-password" data-i18n="password">Contraseña</label>
+            <input type="password" id="login-password" class="form-input" required placeholder="••••••••">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;" data-i18n="sign-in-btn">Iniciar Sesión</button>
+          <div class="auth-footer">
+            <span class="auth-link" id="link-forgot-pass" data-i18n="forgot-password">¿Olvidaste tu contraseña?</span>
+          </div>
+        </form>
+
+        <!-- Register Form -->
+        <form id="form-register" style="display: none;">
+          <div class="form-group">
+            <label for="reg-email" data-i18n="email-address">Correo Electrónico</label>
+            <input type="email" id="reg-email" class="form-input" required placeholder="correo@ejemplo.com">
+          </div>
+          <div class="form-group">
+            <label for="reg-alias" data-i18n="username-alias">Alias / Nombre de Usuario</label>
+            <input type="text" id="reg-alias" class="form-input" required placeholder="Ej. JuanGol">
+          </div>
+          <div class="form-group">
+            <label for="reg-password" data-i18n="password">Contraseña</label>
+            <input type="password" id="reg-password" class="form-input" required placeholder="Mínimo 6 caracteres">
+          </div>
+          <div class="form-group">
+            <label data-i18n="choose-role">Selecciona tu Perfil</label>
+            <div style="display: flex; gap: 16px; margin-top: 8px;">
+              <label class="form-checkbox">
+                <input type="radio" name="reg-role" value="player" checked>
+                <span data-i18n="player-profile">Jugador</span>
+              </label>
+              <label class="form-checkbox">
+                <input type="radio" name="reg-role" value="admin">
+                <span data-i18n="admin-profile">Administrador</span>
+              </label>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;" data-i18n="sign-up-btn">Registrarse</button>
+        </form>
+
+        <!-- Password Recovery Form -->
+        <form id="form-recovery" style="display: none;">
+          <h3 style="margin-bottom: 12px;" data-i18n="recovery-title">Recuperar Contraseña</h3>
+          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 20px;" data-i18n="recovery-desc">Ingresa tu correo electrónico registrado y te enviaremos las instrucciones de recuperación.</p>
+          <div class="form-group">
+            <label for="recover-email" data-i18n="email-address">Correo Electrónico</label>
+            <input type="email" id="recover-email" class="form-input" required placeholder="correo@ejemplo.com">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;" data-i18n="send-instructions">Enviar Instrucciones</button>
+          <div class="auth-footer">
+            <span class="auth-link" id="link-back-login" data-i18n="back-to-login">Volver al inicio de sesión</span>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- BILLING VIEW (Membership payment simulator) -->
+    <section id="view-billing" class="view-section">
+      <div class="hero">
+        <h2 data-i18n="billing-title">Elige y Activa tu Membresía</h2>
+        <p data-i18n="billing-subtitle">Tu membresía es válida por 6 meses y te da acceso completo a todas las características según tu perfil.</p>
+      </div>
+
+      <div class="billing-grid" id="billing-plans-container">
+        <!-- Plan 1: Jugador -->
+        <div class="glass-card plan-card">
+          <div class="plan-header">
+            <span class="plan-name" data-i18n="player-plan">Membresía Jugador</span>
+            <div class="plan-price">$50 <span>MXN / 6 meses</span></div>
+          </div>
+          <ul class="plan-features">
+            <li data-i18n="feat-p1">Únete a quinielas ilimitadas mediante ID</li>
+            <li data-i18n="feat-p2">Pronósticos para todas las ligas del mundo</li>
+            <li data-i18n="feat-p3">Historial de puntajes y tabla de posiciones</li>
+            <li data-i18n="feat-p4">Transparencia: Revisa los pronósticos de otros</li>
+          </ul>
+          <button class="btn btn-primary" style="width: 100%; justify-content: center;" id="btn-select-player-plan" data-i18n="buy-membership">Adquirir Membresía</button>
+        </div>
+
+        <!-- Plan 2: Administrador -->
+        <div class="glass-card plan-card popular">
+          <div class="plan-header">
+            <span class="plan-name" data-i18n="admin-plan">Membresía Administrador</span>
+            <div class="plan-price">$100 <span>MXN / 6 meses</span></div>
+          </div>
+          <ul class="plan-features">
+            <li data-i18n="feat-a1">Creación ilimitada de quinielas deportivas</li>
+            <li data-i18n="feat-a2">Quinielas por jornada o por torneo entero</li>
+            <li data-i18n="feat-a3">Generador automático de códigos de invitación</li>
+            <li data-i18n="feat-a4">Administración total de participantes y reportes</li>
+          </ul>
+          <button class="btn btn-admin" style="width: 100%; justify-content: center;" id="btn-select-admin-plan" data-i18n="buy-membership">Adquirir Membresía</button>
+        </div>
+      </div>
+
+      <!-- Checkout Simulator (Hidden until plan is chosen) -->
+      <div id="checkout-form-container" class="checkout-wrapper glass-card" style="display: none;">
+        <h3 style="margin-bottom: 8px;" data-i18n="checkout-pay">Pasarela de Pago Simulada</h3>
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 20px;" data-i18n="checkout-sub">Completa los datos de tu tarjeta simulada para procesar la transacción.</p>
+
+        <div class="checkout-summary">
+          <div class="summary-row">
+            <span data-i18n="summary-item">Concepto:</span>
+            <span id="checkout-summary-name">Membresía Jugador</span>
+          </div>
+          <div class="summary-row">
+            <span data-i18n="summary-duration">Vigencia:</span>
+            <span>6 meses</span>
+          </div>
+          <div class="summary-row total">
+            <span data-i18n="summary-total">Total:</span>
+            <span id="checkout-summary-price">$50.00 MXN</span>
+          </div>
+        </div>
+
+        <form id="form-checkout">
+          <div class="form-group">
+            <label for="card-holder" data-i18n="card-holder">Nombre en la Tarjeta</label>
+            <input type="text" id="card-holder" class="form-input" required placeholder="Ej. Juan Pérez">
+          </div>
+          <div class="form-group">
+            <label for="card-number" data-i18n="card-number">Número de Tarjeta</label>
+            <input type="text" id="card-number" class="form-input" required placeholder="4000 1234 5678 9010" maxlength="19">
+          </div>
+          <div class="card-inputs-grid">
+            <div class="form-group">
+              <label for="card-expiry" data-i18n="card-expiry">Vencimiento</label>
+              <input type="text" id="card-expiry" class="form-input" required placeholder="MM/AA" maxlength="5">
+            </div>
+            <div class="form-group">
+              <label for="card-cvc">CVC</label>
+              <input type="text" id="card-cvc" class="form-input" required placeholder="123" maxlength="3">
+            </div>
+          </div>
+          <div style="display: flex; gap: 12px; margin-top: 10px;">
+            <button type="button" class="btn" style="flex: 1; justify-content: center;" id="btn-cancel-checkout" data-i18n="cancel">Cancelar</button>
+            <button type="submit" class="btn btn-primary" style="flex: 2; justify-content: center;" id="btn-pay-checkout" data-i18n="pay-now">Pagar Ahora</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- OWNER ANALYTICS DASHBOARD -->
+    <section id="view-owner" class="view-section">
+      <div class="dashboard-header">
+        <div class="dashboard-title">
+          <h2 data-i18n="owner-title">Consola de Analíticas del Propietario</h2>
+          <p data-i18n="owner-subtitle">Monitorea el rendimiento de la plataforma TuQuiniela en tiendas móviles y web.</p>
+        </div>
+      </div>
+
+      <!-- Stats Grid -->
+      <div class="billing-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 24px;">
+        <div class="glass-card" style="padding: 16px; text-align: center;">
+          <h4 style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;" data-i18n="stat-downloads">Descargas Totales</h4>
+          <p id="owner-stat-downloads" style="font-size: 2rem; font-weight: 800; color: var(--neon-blue); margin-top: 8px;">14,820</p>
+          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">Android: 8.4k | iOS: 5.2k | Web: 1.2k</div>
+        </div>
+        <div class="glass-card" style="padding: 16px; text-align: center;">
+          <h4 style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;" data-i18n="stat-users">Usuarios Registrados</h4>
+          <p id="owner-stat-users" style="font-size: 2rem; font-weight: 800; color: var(--neon-green); margin-top: 8px;">0</p>
+          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">Jugadores: <span id="owner-stat-players-count">0</span> | Admins: <span id="owner-stat-admins-count">0</span></div>
+        </div>
+        <div class="glass-card" style="padding: 16px; text-align: center;">
+          <h4 style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;" data-i18n="stat-active">Usuarios Activos (En Vivo)</h4>
+          <p id="owner-stat-active" style="font-size: 2rem; font-weight: 800; color: var(--neon-yellow); margin-top: 8px; animation: pulse 1.5s infinite;">184</p>
+          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">Interactuando en tiempo real</div>
+        </div>
+        <div class="glass-card" style="padding: 16px; text-align: center;">
+          <h4 style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;" data-i18n="stat-pools">Quinielas Totales</h4>
+          <p id="owner-stat-pools" style="font-size: 2rem; font-weight: 800; color: var(--neon-purple); margin-top: 8px;">0</p>
+          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">ID Activos creados en la app</div>
+        </div>
+      </div>
+
+      <!-- Charts & Tables Grid -->
+      <div class="dashboard-grid">
+        <!-- Countries and Distribution -->
+        <div class="glass-card">
+          <h3 style="margin-bottom: 20px;" data-i18n="countries-usage">Distribución Geográfica y Uso por Países</h3>
+          
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
+                <span>🇲🇽 México</span>
+                <span style="font-weight:700;">65%</span>
+              </div>
+              <div style="background: rgba(255,255,255,0.05); height: 8px; border-radius: 4px; overflow: hidden;">
+                <div style="background: var(--neon-green); height: 100%; width: 65%;"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
+                <span>🇺🇸 Estados Unidos</span>
+                <span style="font-weight:700;">15%</span>
+              </div>
+              <div style="background: rgba(255,255,255,0.05); height: 8px; border-radius: 4px; overflow: hidden;">
+                <div style="background: var(--neon-blue); height: 100%; width: 15%;"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
+                <span>🇪🇸 España</span>
+                <span style="font-weight:700;">10%</span>
+              </div>
+              <div style="background: rgba(255,255,255,0.05); height: 8px; border-radius: 4px; overflow: hidden;">
+                <div style="background: var(--neon-yellow); height: 100%; width: 10%;"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
+                <span>🇦🇷 Argentina</span>
+                <span style="font-weight:700;">6%</span>
+              </div>
+              <div style="background: rgba(255,255,255,0.05); height: 8px; border-radius: 4px; overflow: hidden;">
+                <div style="background: var(--neon-purple); height: 100%; width: 6%;"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
+                <span>🇨🇴 Colombia</span>
+                <span style="font-weight:700;">4%</span>
+              </div>
+              <div style="background: rgba(255,255,255,0.05); height: 8px; border-radius: 4px; overflow: hidden;">
+                <div style="background: var(--neon-red); height: 100%; width: 4%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Platform performance & profiles -->
+        <div class="glass-card">
+          <h3 style="margin-bottom: 20px;" data-i18n="platform-stats">Rendimiento Técnico y Canales</h3>
+          <div class="table-responsive">
+            <table class="quiniela-table" style="font-size: 0.85rem;">
+              <thead>
+                <tr>
+                  <th data-i18n="channel">Canal / Plataforma</th>
+                  <th style="text-align: right;" data-i18n="usage">Uso</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Android App (APK/Play Store)</td>
+                  <td style="text-align: right; font-weight:700; color:var(--neon-green);">57%</td>
+                </tr>
+                <tr>
+                  <td>iOS App (Xcode/App Store)</td>
+                  <td style="text-align: right; font-weight:700; color:var(--neon-blue);">35%</td>
+                </tr>
+                <tr>
+                  <td>Web App (Buscadores/Móvil)</td>
+                  <td style="text-align: right; font-weight:700; color:var(--neon-purple);">8%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN DASHBOARD -->
+    <section id="view-admin" class="view-section">
+      <div class="dashboard-header">
+        <div class="dashboard-title">
+          <h2 data-i18n="admin-dashboard-title">Panel de Administración</h2>
+          <p data-i18n="admin-dashboard-sub">Crea y gestiona códigos de quinielas de todos los deportes.</p>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- Left Column: Quinielas list -->
+        <div class="glass-card" id="admin-main-card">
+          <!-- Admin Pool Detail View (Swapped dynamically if pool clicked) -->
+          <div id="admin-pool-details" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+              <div>
+                <button class="btn" id="btn-admin-back-pools" style="padding: 4px 10px; font-size: 0.8rem; margin-bottom: 8px;">
+                  ◀ <span data-i18n="back">Volver</span>
+                </button>
+                <h3 id="admin-active-pool-name" style="font-size: 1.4rem; font-weight: 800;">Nombre de Quiniela</h3>
+                <div class="pool-meta" style="margin-top: 4px;">
+                  <span class="badge-tag" id="admin-active-pool-type">Torneo</span>
+                  <span id="admin-active-pool-sport">Premier League</span>
+                  <span id="admin-active-pool-code" class="pool-code">TQ-XXXX</span>
+                </div>
+              </div>
+              <button class="btn btn-danger" id="btn-admin-delete-pool" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 700; align-self: center;">
+                🗑️ Eliminar Quiniela
+              </button>
+            </div>
+
+            <!-- Tabs: Standings / Transparency (Picks) / Participants -->
+            <div class="auth-tabs" style="margin-bottom: 20px;">
+              <div class="auth-tab active" id="tab-admin-pool-leaderboard" data-i18n="tab-standings">Posiciones</div>
+              <div class="auth-tab" id="tab-admin-pool-transparency" data-i18n="tab-transparency">Transparencia</div>
+              <div class="auth-tab" id="tab-admin-pool-participants" data-i18n="tab-participants">Participantes</div>
+            </div>
+
+            <!-- Tab Content: Standings -->
+            <div class="tab-content-panel" id="panel-admin-pool-leaderboard">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h4 data-i18n="leaderboard-title">Tabla de Posiciones del ID</h4>
+                <button class="btn btn-admin" id="btn-admin-download-scores" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 700;">📊 Descargar Excel (CSV)</button>
+              </div>
+              <div class="table-responsive">
+                <table class="quiniela-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 60px;">Pos</th>
+                      <th data-i18n="player">Jugador</th>
+                      <th style="text-align: right;" data-i18n="points">Puntos</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-leaderboard-tbody">
+                    <!-- Rendered dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Tab Content: Transparency -->
+            <div class="tab-content-panel" id="panel-admin-pool-transparency" style="display: none;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h4 data-i18n="transparency-title">Respuestas de Todos los Participantes</h4>
+                <select id="select-admin-transparency-matchday" class="form-input" style="width: auto; padding: 6px 12px; font-size: 0.8rem; height: auto; margin-bottom: 0;">
+                  <!-- Rendered dynamically -->
+                </select>
+              </div>
+              <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 16px;" data-i18n="admin-transparency-desc">Como administrador puedes inspeccionar todos los pronósticos históricos y activos.</p>
+              <div class="table-responsive">
+                <table class="quiniela-table">
+                  <thead id="admin-transparency-thead">
+                    <!-- Matches headers rendered dynamically -->
+                  </thead>
+                  <tbody id="admin-transparency-tbody">
+                    <!-- Rows of choices rendered dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Tab Content: Participants -->
+            <div class="tab-content-panel" id="panel-admin-pool-participants" style="display: none;">
+              <h4 style="margin-bottom: 12px;" data-i18n="participants-list-title">Lista de Participantes Registrados</h4>
+              <div class="table-responsive">
+                <table class="quiniela-table">
+                  <thead>
+                    <tr>
+                      <th data-i18n="username-alias">Alias</th>
+                      <th style="text-align: right;" data-i18n="status">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-participants-tbody">
+                    <!-- Rendered dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Default Quinielas list -->
+          <div id="admin-pool-selection">
+            <div class="list-header">
+              <h3 data-i18n="my-pools">Mis Quinielas Creadas</h3>
+              <span class="user-role admin" id="admin-pool-count">0 Quinielas</span>
+            </div>
+            <div class="pool-cards" id="admin-pools-list">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Create Pool form -->
+        <div class="glass-card" style="height: fit-content;">
+          <h3 style="margin-bottom: 20px;" data-i18n="create-pool">Crear Nueva Quiniela</h3>
+          <form id="form-create-pool">
+            <div class="form-group">
+              <label for="pool-name" data-i18n="pool-name">Nombre de la Quiniela</label>
+              <input type="text" id="pool-name" class="form-input" required placeholder="Ej. Quiniela Premier League 2026">
+            </div>
+            
+            <div class="form-group">
+              <label for="pool-sport" data-i18n="select-sport-league">Deporte / Liga</label>
+              <select id="pool-sport" class="form-input" required>
+                <!-- Filled dynamically from js/api.js -->
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label data-i18n="pool-type">Tipo de Quiniela</label>
+              <div style="display: flex; gap: 16px; margin-top: 8px;">
+                <label class="form-checkbox">
+                  <input type="radio" name="pool-type" value="matchday" checked>
+                  <span data-i18n="type-matchday">Por Jornada</span>
+                </label>
+                <label class="form-checkbox">
+                  <input type="radio" name="pool-type" value="tournament">
+                  <span data-i18n="type-tournament">Por Torneo</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group" id="group-pool-matchday">
+              <label for="pool-matchday" data-i18n="select-matchday">Seleccionar Jornada</label>
+              <select id="pool-matchday" class="form-input">
+                <!-- Filled dynamically -->
+              </select>
+            </div>
+
+            <!-- Warning about deadlines (2 hours) -->
+            <div style="background: rgba(255, 214, 0, 0.05); border: 1px solid rgba(255, 214, 0, 0.2); padding: 12px; border-radius: var(--border-radius-sm); margin-bottom: 20px; font-size: 0.8rem; color: var(--neon-yellow);">
+              ⚠️ <span data-i18n="admin-pool-warning">Las quinielas de torneo deben crearse al menos 2 horas antes del primer partido del torneo. Las de jornada se abren solo para la siguiente jornada activa.</span>
+            </div>
+
+            <button type="submit" class="btn btn-admin" style="width: 100%; justify-content: center;" data-i18n="generate-pool-id">Crear Quiniela y Generar ID</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAYER DASHBOARD -->
+    <section id="view-player" class="view-section">
+      <div class="dashboard-header">
+        <div class="dashboard-title">
+          <h2 data-i18n="player-dashboard-title">Panel de Quinielas</h2>
+          <p data-i18n="player-dashboard-sub">Ingresa un código para unirte o participa en tus quinielas activas.</p>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- Left Column: Current Active Joined Pools & Match Predictions Grid -->
+        <div class="glass-card" id="player-main-card">
+          <!-- Active Pool Detail View (Swapped dynamically if pool selected) -->
+          <div id="player-pool-details" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+              <div>
+                <button class="btn" id="btn-player-back-pools" style="padding: 4px 10px; font-size: 0.8rem; margin-bottom: 8px;">
+                  ◀ <span data-i18n="back">Volver</span>
+                </button>
+                <h3 id="player-active-pool-name" style="font-size: 1.4rem; font-weight: 800;">Nombre de Quiniela</h3>
+                <div class="pool-meta" style="margin-top: 4px;">
+                  <span class="badge-tag" id="player-active-pool-type">Torneo</span>
+                  <span id="player-active-pool-sport">Premier League</span>
+                  <span id="player-active-pool-code" class="pool-code">TQ-XXXX</span>
+                </div>
+              </div>
+              <button class="btn btn-danger" id="btn-player-leave-pool" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 700; align-self: center;">
+                🗑️ Salir / Eliminar del Historial
+              </button>
+            </div>
+
+            <!-- Tabs: Standings / Fill Predictions / Transparency -->
+            <div class="auth-tabs" style="margin-bottom: 20px;">
+              <div class="auth-tab active" id="tab-pool-predict" data-i18n="tab-predict">Mi Pronóstico</div>
+              <div class="auth-tab" id="tab-pool-leaderboard" data-i18n="tab-standings">Posiciones</div>
+              <div class="auth-tab" id="tab-pool-transparency" data-i18n="tab-transparency">Transparencia</div>
+            </div>
+
+            <!-- Tab Content: Fill Predictions -->
+            <div class="tab-content-panel" id="panel-pool-predict">
+              <div class="matchday-nav" style="justify-content: space-between; align-items: center; width: 100%;">
+                <span class="matchday-title" id="player-predict-matchday-title">Jornada 1</span>
+                <span id="player-predict-lockout-timer" style="font-size: 0.8rem; color: var(--neon-yellow); font-weight: 700;">Cierra en: --</span>
+              </div>
+              <div class="predict-grid" id="player-predictions-list">
+                <!-- Rendered dynamically -->
+              </div>
+              <button class="btn btn-primary" id="btn-save-predictions" style="width: 100%; justify-content: center; margin-top: 20px;" data-i18n="save-predictions">
+                Guardar Pronósticos
+              </button>
+            </div>
+
+            <!-- Tab Content: Leaderboard -->
+            <div class="tab-content-panel" id="panel-pool-leaderboard" style="display: none;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h4 data-i18n="leaderboard-title">Tabla de Posiciones del ID</h4>
+                <button class="btn btn-primary" id="btn-player-download-scores" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 700;">📊 Descargar Excel (CSV)</button>
+              </div>
+              <div class="table-responsive">
+                <table class="quiniela-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 60px;">Pos</th>
+                      <th data-i18n="player">Jugador</th>
+                      <th style="text-align: right;" data-i18n="points">Puntos</th>
+                    </tr>
+                  </thead>
+                  <tbody id="player-leaderboard-tbody">
+                    <!-- Rendered dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Tab Content: Transparency -->
+            <div class="tab-content-panel" id="panel-pool-transparency" style="display: none;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h4 data-i18n="transparency-title">Respuestas de Todos los Participantes</h4>
+                <!-- Select Matchday to check history -->
+                <select id="select-transparency-matchday" class="form-input" style="width: auto; padding: 6px 12px; font-size: 0.8rem; height: auto; margin-bottom: 0;">
+                  <!-- Rendered dynamically -->
+                </select>
+              </div>
+              <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 16px;" data-i18n="transparency-desc">Nota: Solo se pueden visualizar los pronósticos de las jornadas ya iniciadas o completadas por motivos de legalidad.</p>
+              <div class="table-responsive">
+                <table class="quiniela-table">
+                  <thead id="player-transparency-thead">
+                    <!-- Matches headers rendered dynamically -->
+                  </thead>
+                  <tbody id="player-transparency-tbody">
+                    <!-- Rows of choices rendered dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Default Join Pool / Joined List view -->
+          <div id="player-pool-selection">
+            <div class="list-header">
+              <h3 data-i18n="my-joined-pools">Quinielas donde participo</h3>
+              <span class="user-role" id="player-joined-count" style="color: var(--neon-green)">0 Participando</span>
+            </div>
+            <div class="pool-cards" id="player-joined-pools-list">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Join Pool Form -->
+        <div class="glass-card" id="player-join-sidebar" style="height: fit-content;">
+          <h3 style="margin-bottom: 20px;" data-i18n="join-pool-title">Unirse a una Quiniela</h3>
+          <form id="form-join-pool">
+            <div class="form-group">
+              <label for="join-pool-code" data-i18n="enter-id">Ingresa el ID de la Quiniela</label>
+              <input type="text" id="join-pool-code" class="form-input" required placeholder="Ej. TQ-89FA" style="text-transform: uppercase;">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;" data-i18n="join-now">Unirse a Quiniela</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+
+
+  <!-- Interactive Tour Overlay -->
+  <div id="tour-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.7); z-index: 10000; align-items: center; justify-content: center; pointer-events: none;">
+    <div id="tour-box" style="background: var(--bg-dark-accent); border: 2px solid var(--primary-accent); padding: 24px; border-radius: var(--border-radius-lg); max-width: 450px; width: 90%; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.3); pointer-events: auto; position: relative;">
+      <h3 id="tour-title" style="color: var(--primary-accent); font-weight: 800; margin-bottom: 12px; font-size: 1.25rem;">Demo de la App</h3>
+      <p id="tour-text" style="font-size: 0.95rem; line-height: 1.5; margin-bottom: 20px; color: var(--text-primary);">Cargando demostración...</p>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span id="tour-step-indicator" style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700;">Paso 1 de 5</span>
+        <button class="btn btn-primary" id="btn-tour-next" style="padding: 6px 16px; font-size: 0.85rem; border-radius: 4px;">Siguiente ▶</button>
+      </div>
+      <button id="btn-tour-close" style="position: absolute; top: 12px; right: 12px; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.1rem; font-weight: 700;">✕</button>
+    </div>
+    <!-- Pointer indicator -->
+    <div id="tour-pointer" style="position: absolute; width: 35px; height: 35px; border-radius: 50%; background: rgba(0, 132, 255, 0.4); border: 2px solid #0084ff; transform: translate(-50%, -50%); transition: all 0.6s cubic-bezier(0.25, 0.8, 0.25, 1); pointer-events: none; display: none; box-shadow: 0 0 15px #0084ff; z-index: 10001;">
+      <div style="width: 12px; height: 12px; border-radius: 50%; background: #0084ff; margin: 10px auto;"></div>
+    </div>
+  </div>
+
+  <!-- Forced Update Overlay Modal -->
+  <div id="forced-update-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(10, 11, 14, 0.96); backdrop-filter:blur(8px); z-index:99999; align-items:center; justify-content:center; padding:30px; text-align:center;">
+    <div style="background:var(--card-bg, #1a1c23); border:1px solid var(--border-color, #2d313f); border-radius:16px; padding:40px 30px; max-width:400px; width:100%; box-shadow:0 15px 40px rgba(0,0,0,0.6); display:flex; flex-direction:column; align-items:center; gap:20px;">
+      <div style="width:70px; height:70px; border-radius:50%; background:rgba(0, 132, 255, 0.1); border:1px solid var(--neon-blue, #00e5ff); display:flex; align-items:center; justify-content:center;">
+        <span style="font-size:2rem;">🚀</span>
+      </div>
+      <h3 style="font-size:1.4rem; font-weight:800; color:var(--text-primary, #ffffff); margin:0;" data-i18n="update-required-title">Actualización Requerida</h3>
+      <p style="font-size:0.9rem; color:var(--text-secondary, #b3b3b3); line-height:1.6; margin:0;" data-i18n="update-required-desc">
+        Hay una nueva versión obligatoria disponible. Por favor, descarga la última versión para poder continuar disfrutando de TuQuiniela.
+      </p>
+      <a id="btn-update-app" href="#" class="auth-btn" style="width:100%; display:flex; align-items:center; justify-content:center; text-decoration:none; font-weight:700; background:linear-gradient(135deg, var(--neon-blue, #00e5ff) 0%, var(--primary-color, #0084ff) 100%); color:white; padding:14px; border-radius:8px; box-shadow:0 0 15px rgba(0, 229, 255, 0.3); transition:all 0.2s;">
+        Actualizar Ahora / Update Now
+      </a>
+    </div>
+  </div>
+
+  <!-- Javascript Modules -->
+  <script type="module" src="js/app.js?v=23.2"></script>
+</body>
+</html>

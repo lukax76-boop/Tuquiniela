@@ -1,0 +1,6 @@
+{
+  "appId": "com.tuquiniela.app",
+  "appName": "TuQuiniela",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}

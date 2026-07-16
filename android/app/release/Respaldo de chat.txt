@@ -1,0 +1,3 @@
+MGYdzV4ha3MPMvpy
+
+"Hola. Por favor lee el archivo de respaldo tuquiniela_migration_summary.md que está en el directorio de artefactos para entender la arquitectura actual de la aplicación TuQuiniela y continuar con las siguientes tareas."

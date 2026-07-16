@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TuQuiniela</string>
+    <string name="title_activity_main">TuQuiniela</string>
+    <string name="package_name">com.tuquiniela.app</string>
+    <string name="custom_url_scheme">com.tuquiniela.app</string>
+</resources>

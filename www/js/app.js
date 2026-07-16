@@ -21,8 +21,9 @@ let adminTransparencySelectedMatchday = 1;
 const CURRENT_APP_VERSION = "2.03";
 
 async function checkAppVersion() {
-  if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
-    console.log("[DEV] Running on localhost. Bypassing version update check.");
+  const isWeb = !window.Capacitor || (window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'web');
+  if (isWeb || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+    console.log("[WEB/DEV] Running on web or localhost. Bypassing version update check.");
     return;
   }
   if (!isSupabaseConfigured) return;
